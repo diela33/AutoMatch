@@ -1,6 +1,10 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../../stores/authStore'
 
+const authStore = useAuthStore()
+const router = useRouter()
 const isMenuOpen = ref(false)
 
 const closeMenu = () => {
@@ -10,15 +14,24 @@ const closeMenu = () => {
 const toggleMenu = () => {
   isMenuOpen.value = !isMenuOpen.value
 }
+
+async function logout() {
+  await authStore.logout()
+  closeMenu()
+
+  if (router.currentRoute.value.meta.requiresAuth) {
+    await router.replace({ name: 'login' })
+  }
+}
 </script>
 
 <template>
   <header class="app-header">
-    <nav class="navbar" aria-label="Основна навигация">
+    <nav class="navbar" aria-label="Main navigation">
       <RouterLink
         class="brand"
         to="/"
-        aria-label="AutoMatch начало"
+        aria-label="AutoMatch home"
         @click="closeMenu"
       >
         <span class="brand-mark" aria-hidden="true">
@@ -32,7 +45,7 @@ const toggleMenu = () => {
         type="button"
         :aria-expanded="isMenuOpen"
         aria-controls="main-navigation"
-        :aria-label="isMenuOpen ? 'Затвори навигацията' : 'Отвори навигацията'"
+        :aria-label="isMenuOpen ? 'Close navigation' : 'Open navigation'"
         @click="toggleMenu"
       >
         <span :class="{ open: isMenuOpen }"></span>
@@ -52,7 +65,7 @@ const toggleMenu = () => {
             to="/"
             @click="closeMenu"
           >
-            Начало
+            Home
           </RouterLink>
           <RouterLink
             class="nav-link"
@@ -60,7 +73,16 @@ const toggleMenu = () => {
             to="/cars"
             @click="closeMenu"
           >
-            Автомобили
+            Cars
+          </RouterLink>
+          <RouterLink
+            v-if="authStore.isAuthenticated"
+            class="nav-link"
+            active-class="nav-link-active"
+            to="/my-listings"
+            @click="closeMenu"
+          >
+            My Listings
           </RouterLink>
           <RouterLink
             class="nav-link"
@@ -68,7 +90,7 @@ const toggleMenu = () => {
             to="/parts"
             @click="closeMenu"
           >
-            Части
+            Parts
           </RouterLink>
           <RouterLink
             class="nav-link"
@@ -76,7 +98,7 @@ const toggleMenu = () => {
             to="/about"
             @click="closeMenu"
           >
-            За платформата
+            About
           </RouterLink>
           <RouterLink
             class="nav-link"
@@ -84,17 +106,39 @@ const toggleMenu = () => {
             to="/contacts"
             @click="closeMenu"
           >
-            Контакти
+            Contacts
           </RouterLink>
         </div>
 
         <div class="auth-actions">
-          <button class="auth-button login-button" type="button" @click="closeMenu">
-            Вход
-          </button>
-          <button class="auth-button register-button" type="button" @click="closeMenu">
-            Регистрация
-          </button>
+          <template v-if="authStore.isAuthenticated">
+            <span class="user-email">{{ authStore.user?.email }}</span>
+            <button
+              class="auth-button register-button"
+              type="button"
+              :disabled="authStore.isLoading"
+              @click="logout"
+            >
+              Logout
+            </button>
+          </template>
+          <template v-else>
+            <span class="user-email guest-label">Guest</span>
+            <RouterLink
+              class="auth-button register-button"
+              :to="{ name: 'register' }"
+              @click="closeMenu"
+            >
+              Register
+            </RouterLink>
+            <RouterLink
+              class="auth-button login-button"
+              :to="{ name: 'login' }"
+              @click="closeMenu"
+            >
+              Login
+            </RouterLink>
+          </template>
         </div>
       </div>
     </nav>
@@ -257,7 +301,20 @@ const toggleMenu = () => {
   flex-shrink: 0;
 }
 
+.user-email {
+  max-width: 220px;
+  overflow: hidden;
+  color: #4d5870;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .auth-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 42px;
   border-radius: 10px;
   padding: 0 1rem;
@@ -265,6 +322,7 @@ const toggleMenu = () => {
   font: inherit;
   font-size: 0.92rem;
   font-weight: 750;
+  text-decoration: none;
   transition:
     transform 180ms ease,
     background 180ms ease,
@@ -275,6 +333,11 @@ const toggleMenu = () => {
 .auth-button:focus-visible {
   outline: 3px solid rgba(36, 94, 216, 0.24);
   outline-offset: 2px;
+}
+
+.auth-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .login-button {
@@ -395,6 +458,10 @@ const toggleMenu = () => {
     display: grid;
     grid-template-columns: 1fr 1fr;
     padding: 0.5rem 0 1rem;
+  }
+
+  .guest-label {
+    grid-column: 1 / -1;
   }
 
   .auth-button {

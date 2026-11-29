@@ -1,7 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import CarCard from '../components/cars/CarCard.vue'
-import { getAllCars } from '../services/carService'
+import CarForm from '../components/cars/CarForm.vue'
+import { createCar, getAllCars } from '../services/carService'
+import { useAuthStore } from '../stores/authStore'
 
 const categories = [
   { name: 'SUV', detail: 'Пространство и висока позиция', icon: 'SUV' },
@@ -13,6 +15,11 @@ const categories = [
 const cars = ref([])
 const loading = ref(true)
 const error = ref('')
+const createLoading = ref(false)
+const createError = ref('')
+const createSuccess = ref('')
+const carForm = ref(null)
+const authStore = useAuthStore()
 
 async function loadCars() {
   try {
@@ -21,6 +28,28 @@ async function loadCars() {
     error.value = 'Не успяхме да заредим автомобилите. Моля, опитай отново по-късно.'
   } finally {
     loading.value = false
+  }
+}
+
+async function handleCreateCar(carData) {
+  if (createLoading.value) {
+    return
+  }
+
+  createLoading.value = true
+  createError.value = ''
+  createSuccess.value = ''
+
+  try {
+    const createdCar = await createCar(carData, authStore.accessToken)
+    cars.value = [...cars.value, createdCar]
+    createSuccess.value = 'Автомобилната обява е създадена успешно.'
+    carForm.value?.resetForm()
+  } catch (requestError) {
+    createError.value =
+      requestError.message || 'Не успяхме да създадем автомобилната обява.'
+  } finally {
+    createLoading.value = false
   }
 }
 
@@ -51,6 +80,20 @@ onMounted(loadCars)
           </div>
           <span class="category-arrow" aria-hidden="true">→</span>
         </article>
+      </div>
+
+      <div v-if="authStore.isAuthenticated">
+        <CarForm
+          ref="carForm"
+          :is-submitting="createLoading"
+          @submit="handleCreateCar"
+        />
+        <p v-if="createError" class="create-feedback create-error" role="alert">
+          {{ createError }}
+        </p>
+        <p v-if="createSuccess" class="create-feedback create-success" role="status">
+          {{ createSuccess }}
+        </p>
       </div>
 
       <div v-if="loading" class="catalog-placeholder" role="status">
@@ -242,6 +285,25 @@ h1 {
 .catalog-error {
   border-color: #e8b4b4;
   color: #9c2f2f;
+}
+
+.create-feedback {
+  margin: 0.75rem 0 0;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  line-height: 1.5;
+}
+
+.create-error {
+  border: 1px solid #e8b4b4;
+  background: #fff7f7;
+  color: #9c2f2f;
+}
+
+.create-success {
+  border: 1px solid #a9d8bd;
+  background: #f1fbf5;
+  color: #267044;
 }
 
 .cars-grid {

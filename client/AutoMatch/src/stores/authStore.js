@@ -26,14 +26,19 @@ function readSavedUser() {
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(readSavedUser())
   const accessToken = ref(localStorage.getItem('accessToken') || '')
+  const isSessionValid = ref(false)
   const isLoading = ref(false)
   const errorMessage = ref('')
+  let sessionInitializationPromise = null
 
-  const isAuthenticated = computed(() => Boolean(accessToken.value))
+  const isAuthenticated = computed(
+    () => Boolean(accessToken.value) && isSessionValid.value,
+  )
 
   function saveUserData(userData) {
     user.value = userData
     accessToken.value = userData.accessToken
+    isSessionValid.value = true
 
     localStorage.setItem('user', JSON.stringify(userData))
     localStorage.setItem('accessToken', userData.accessToken)
@@ -42,6 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
   function clearUserData() {
     user.value = null
     accessToken.value = ''
+    isSessionValid.value = false
 
     localStorage.removeItem('user')
     localStorage.removeItem('accessToken')
@@ -109,12 +115,14 @@ export const useAuthStore = defineStore('auth', () => {
       return null
     }
 
+    isSessionValid.value = false
     isLoading.value = true
     errorMessage.value = ''
 
     try {
       const response = await getUserData(accessToken.value)
       user.value = response.data
+      isSessionValid.value = true
       localStorage.setItem('user', JSON.stringify(response.data))
       return response.data
     } catch (error) {
@@ -130,6 +138,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function initializeSession() {
+    if (!sessionInitializationPromise) {
+      sessionInitializationPromise = getUserDataFromServer()
+    }
+
+    return sessionInitializationPromise
+  }
+
   function clearError() {
     errorMessage.value = ''
   }
@@ -137,6 +153,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     accessToken,
+    isSessionValid,
     isAuthenticated,
     isLoading,
     errorMessage,
@@ -144,6 +161,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     logout,
     getUserData: getUserDataFromServer,
+    initializeSession,
     clearError,
   }
 })
