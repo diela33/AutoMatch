@@ -6,6 +6,7 @@ import {
   loginUser,
   logoutUser,
   registerUser,
+  updateContactSettings as updateContactSettingsRequest,
 } from '../services/authService'
 
 function readSavedUser() {
@@ -109,6 +110,51 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updateContactSettings(settings) {
+    if (!isAuthenticated.value || !accessToken.value) {
+      errorMessage.value = 'Трябва да влезеш, за да промениш настройките за контакти.'
+      return null
+    }
+    if (isLoading.value) {
+      return null
+    }
+
+    isLoading.value = true
+    errorMessage.value = ''
+
+    try {
+      const updatedSettings = await updateContactSettingsRequest(
+        settings,
+        accessToken.value,
+      )
+      const phone = updatedSettings?.phone
+      if (
+        !updatedSettings ||
+        typeof updatedSettings.showContactInfo !== 'boolean' ||
+        (phone !== undefined && phone !== null && typeof phone !== 'string')
+      ) {
+        throw new Error('Сървърът върна невалидни настройки за контакти.')
+      }
+
+      const updatedUser = {
+        ...(user.value || {}),
+        showContactInfo: updatedSettings.showContactInfo,
+        phone: typeof phone === 'string' ? phone : '',
+      }
+      user.value = updatedUser
+      localStorage.setItem('user', JSON.stringify(updatedUser))
+      return {
+        showContactInfo: updatedSettings.showContactInfo,
+        phone: typeof phone === 'string' ? phone : '',
+      }
+    } catch (error) {
+      errorMessage.value = getErrorMessage(error)
+      return null
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   async function getUserDataFromServer() {
     if (!accessToken.value) {
       clearUserData()
@@ -160,6 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     login,
     logout,
+    updateContactSettings,
     getUserData: getUserDataFromServer,
     initializeSession,
     clearError,

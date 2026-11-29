@@ -7,16 +7,35 @@ const authStore = useAuthStore()
 const router = useRouter()
 const email = ref('')
 const password = ref('')
+const phone = ref('')
+const showContactInfo = ref(false)
+const phoneError = ref('')
+
+function isValidPhone(value) {
+  const digits = value.replace(/\D/g, '')
+  return /^\+?[0-9](?:[0-9(). -]*[0-9])?$/.test(value) &&
+    digits.length >= 7 &&
+    digits.length <= 15
+}
 
 async function submitRegistration() {
   if (authStore.isLoading) {
     return
   }
 
+  const normalizedPhone = phone.value.trim()
+  if (normalizedPhone && !isValidPhone(normalizedPhone)) {
+    phoneError.value = 'Въведи валиден телефонен номер с 7 до 15 цифри.'
+    return
+  }
+
+  phoneError.value = ''
   authStore.clearError()
   const user = await authStore.register({
     email: email.value,
     password: password.value,
+    phone: normalizedPhone,
+    showContactInfo: showContactInfo.value,
   })
 
   if (user) {
@@ -49,6 +68,29 @@ async function submitRegistration() {
           />
         </label>
 
+        <label class="form-field" for="register-phone">
+          Телефон <span class="optional-label">(по избор)</span>
+          <input
+            id="register-phone"
+            v-model.trim="phone"
+            type="tel"
+            name="phone"
+            autocomplete="tel"
+            inputmode="tel"
+            maxlength="32"
+            aria-describedby="register-phone-error"
+            @input="phoneError = ''"
+          />
+          <span
+            v-if="phoneError"
+            id="register-phone-error"
+            class="field-error"
+            role="alert"
+          >
+            {{ phoneError }}
+          </span>
+        </label>
+
         <label class="form-field" for="register-password">
           Парола
           <input
@@ -59,6 +101,19 @@ async function submitRegistration() {
             autocomplete="new-password"
             required
           />
+        </label>
+
+        <label class="consent-field">
+          <input
+            v-model="showContactInfo"
+            type="checkbox"
+            name="showContactInfo"
+            required
+          />
+          <span>
+            Съгласявам се имейлът ми и телефонът (ако е въведен) да бъдат
+            публично показвани в обявите ми. Имейлът не е потвърден.
+          </span>
         </label>
 
         <p v-if="authStore.errorMessage" class="form-error" role="alert">
@@ -153,6 +208,40 @@ h1 {
 .form-field input:focus-visible {
   border-color: #3978e6;
   outline: 3px solid rgba(36, 94, 216, 0.16);
+}
+
+.optional-label {
+  color: #68738a;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.field-error {
+  color: #9c2f2f;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.consent-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  color: #34425a;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.consent-field input {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  margin: 0.1rem 0 0;
+  accent-color: #245ed8;
+}
+
+.consent-field input:focus-visible {
+  outline: 3px solid rgba(36, 94, 216, 0.24);
+  outline-offset: 2px;
 }
 
 .form-error {

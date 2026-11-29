@@ -1,5 +1,7 @@
 import api from './api'
 
+export { updateContactSettings } from './carService'
+
 export function registerUser(userData) {
   return api.post('/users/register', userData)
 }

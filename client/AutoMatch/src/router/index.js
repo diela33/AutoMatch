@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AboutView from '@/views/AboutView.vue'
+import CarDetailsView from '@/views/CarDetailsView.vue'
 import CarsView from '@/views/CarsView.vue'
 import ContactsView from '@/views/ContactsView.vue'
 import HomeView from '@/views/HomeView.vue'
@@ -21,6 +22,11 @@ const router = createRouter({
       path: '/cars',
       name: 'cars',
       component: CarsView,
+    },
+    {
+      path: '/cars/:id',
+      name: 'car-details',
+      component: CarDetailsView,
     },
     {
       path: '/parts',

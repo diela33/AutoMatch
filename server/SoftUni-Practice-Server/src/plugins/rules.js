@@ -31,8 +31,6 @@ function initPlugin(settings) {
             get,
             isOwner
         };
-        const isAdmin = request.headers.hasOwnProperty('x-admin');
-
         context.canAccess = canAccess;
 
         function canAccess(data, newData) {
@@ -45,7 +43,7 @@ function initPlugin(settings) {
             } else if (typeof rule == 'string') {
                 rule = !!(eval(rule));
             }
-            if (!rule && !isAdmin) {
+            if (!rule) {
                 throw new CredentialError();
             }
             propRules.map(r => applyPropRule(action, r, user, data, newData));
@@ -69,7 +67,7 @@ function initPlugin(settings) {
         function checkRoles(roles, data, newData) {
             if (roles.includes('Guest')) {
                 return true;
-            } else if (!context.user && !isAdmin) {
+            } else if (!context.user) {
                 throw new AuthorizationError();
             } else if (roles.includes('User')) {
                 return true;

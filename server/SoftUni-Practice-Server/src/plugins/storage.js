@@ -2,7 +2,8 @@ const { uuid } = require('../common/util');
 
 
 function initPlugin(settings) {
-    const storage = createInstance(settings.seedData);
+    const seedData = Object.assign({ parts: {} }, settings.seedData || {});
+    const storage = createInstance(seedData);
     const protectedStorage = createInstance(settings.protectedData);
 
     return function decoreateContext(context, request) {

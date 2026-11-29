@@ -8,26 +8,44 @@ defineProps({
 </script>
 
 <template>
-  <article class="car-card">
-    <div v-if="car.imageUrl" class="car-image-frame">
-      <img
-        class="car-image"
-        :src="car.imageUrl"
-        :alt="`${car.brand} ${car.model}`"
-      />
-    </div>
-    <div class="car-details">
-      <p class="car-brand">{{ car.brand || 'Марка не е посочена' }}</p>
-      <h2>{{ car.model || 'Модел не е посочен' }}</h2>
-      <p>Година: {{ car.year ?? '—' }}</p>
-      <p class="car-price">Цена: {{ car.price ?? '—' }}</p>
-      <p>Категория: {{ car.category || '—' }}</p>
-      <p class="car-description">{{ car.description || 'Няма описание.' }}</p>
-    </div>
-  </article>
+  <RouterLink
+    class="car-card-link"
+    :to="{ name: 'car-details', params: { id: car._id } }"
+    :aria-label="`Подробности за ${car.brand || 'автомобил'} ${car.model || ''}`"
+  >
+    <article class="car-card">
+      <div v-if="car.imageUrl" class="car-image-frame">
+        <img
+          class="car-image"
+          :src="car.imageUrl"
+          :alt="`${car.brand} ${car.model}`"
+        />
+      </div>
+      <div class="car-details">
+        <p class="car-brand">{{ car.brand || 'Марка не е посочена' }}</p>
+        <h2>{{ car.model || 'Модел не е посочен' }}</h2>
+        <p>Година: {{ car.year ?? '—' }}</p>
+        <p class="car-price">Цена: {{ car.price ?? '—' }}</p>
+        <p>Категория: {{ car.category || '—' }}</p>
+        <p class="car-description">{{ car.description || 'Няма описание.' }}</p>
+      </div>
+    </article>
+  </RouterLink>
 </template>
 
 <style scoped>
+.car-card-link {
+  display: block;
+  border-radius: 20px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.car-card-link:focus-visible {
+  outline: 3px solid rgba(36, 94, 216, 0.7);
+  outline-offset: 4px;
+}
+
 .car-card {
   overflow: hidden;
   border: 1px solid #dde7f4;

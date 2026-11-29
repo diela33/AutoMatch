@@ -1,14 +1,23 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
-defineProps({
+const props = defineProps({
   isSubmitting: {
     type: Boolean,
     default: false,
   },
+  initialData: {
+    type: Object,
+    default: null,
+  },
+  mode: {
+    type: String,
+    default: 'create',
+    validator: (value) => ['create', 'edit'].includes(value),
+  },
 })
 
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'cancel'])
 const yearMax = new Date().getFullYear() + 1
 const maxImageSize = 2 * 1024 * 1024
 
@@ -35,11 +44,67 @@ const isReadingImage = ref(false)
 const imageFileInput = ref(null)
 let activeFileReader = null
 
+const previewImageUrl = computed(() => {
+  if (uploadedImageDataUrl.value) {
+    return uploadedImageDataUrl.value
+  }
+
+  return props.mode === 'edit' ? manualImageUrl.value.trim() : ''
+})
+
 watch(manualImageUrl, (value) => {
   if (!uploadedImageDataUrl.value) {
     form.imageUrl = value.trim()
   }
 })
+
+function stopReadingImage() {
+  if (activeFileReader) {
+    const reader = activeFileReader
+    activeFileReader = null
+    reader.abort()
+  }
+
+  isReadingImage.value = false
+}
+
+onBeforeUnmount(stopReadingImage)
+
+function populateForm(initialData) {
+  stopReadingImage()
+  uploadedImageDataUrl.value = ''
+  imageUploadError.value = ''
+  Object.assign(form, {
+    ...emptyForm(),
+    ...(initialData
+      ? {
+          brand: initialData.brand ?? '',
+          model: initialData.model ?? '',
+          year: initialData.year ?? '',
+          price: initialData.price ?? '',
+          category: initialData.category ?? '',
+          fuel: initialData.fuel ?? '',
+          transmission: initialData.transmission ?? '',
+          mileage: initialData.mileage ?? '',
+          description: initialData.description ?? '',
+          imageUrl: initialData.imageUrl ?? '',
+        }
+      : {}),
+  })
+  manualImageUrl.value = initialData?.imageUrl ?? ''
+
+  if (imageFileInput.value) {
+    imageFileInput.value.value = ''
+  }
+}
+
+watch(
+  [() => props.initialData, () => props.mode],
+  ([initialData, mode]) => {
+    populateForm(mode === 'edit' ? initialData : null)
+  },
+  { immediate: true },
+)
 
 function submitForm() {
   if (isReadingImage.value) return
@@ -131,34 +196,37 @@ function removeSelectedImage() {
 }
 
 function resetForm() {
-  if (activeFileReader) {
-    const reader = activeFileReader
-    activeFileReader = null
-    reader.abort()
-  }
-
-  isReadingImage.value = false
-  manualImageUrl.value = ''
-  uploadedImageDataUrl.value = ''
-  imageUploadError.value = ''
-  Object.assign(form, emptyForm())
-  resetImageFileInput()
+  populateForm(props.mode === 'edit' ? props.initialData : null)
 }
 
 defineExpose({ resetForm })
 </script>
 
 <template>
-  <section class="car-form-panel" aria-labelledby="create-car-title">
+  <section class="car-form-panel" aria-labelledby="car-form-title">
     <div class="form-heading">
-      <span class="eyebrow">Нова обява</span>
-      <h2 id="create-car-title">Добави автомобил</h2>
-      <p>Попълни данните за автомобила. Описанието и снимката са по избор.</p>
+      <span class="eyebrow">
+        {{ props.mode === 'edit' ? 'Редактиране' : 'Нова обява' }}
+      </span>
+      <h2 id="car-form-title">
+        {{
+          props.mode === 'edit'
+            ? 'Редактирай автомобил'
+            : 'Добави автомобил'
+        }}
+      </h2>
+      <p>
+        {{
+          props.mode === 'edit'
+            ? 'Промени данните за автомобила. Описанието и снимката са по избор.'
+            : 'Попълни данните за автомобила. Описанието и снимката са по избор.'
+        }}
+      </p>
     </div>
 
     <form
       class="car-form"
-      :aria-busy="isSubmitting || isReadingImage"
+      :aria-busy="props.isSubmitting || isReadingImage"
       @submit.prevent="submitForm"
     >
       <div class="form-grid">
@@ -278,7 +346,11 @@ defineExpose({ resetForm })
             id="car-image-url"
             v-model.trim="manualImageUrl"
             name="imageUrl"
-            :type="uploadedImageDataUrl ? 'text' : 'url'"
+            :type="
+              uploadedImageDataUrl || manualImageUrl.startsWith('data:image/')
+                ? 'text'
+                : 'url'
+            "
             placeholder="https://example.com/car.jpg"
           />
         </label>
@@ -294,7 +366,7 @@ defineExpose({ resetForm })
             name="imageFile"
             type="file"
             accept="image/*"
-            :disabled="isSubmitting || isReadingImage"
+            :disabled="props.isSubmitting || isReadingImage"
             @change="handleImageFileChange"
           />
           <p v-if="isReadingImage" class="image-upload-status" role="status">
@@ -303,12 +375,13 @@ defineExpose({ resetForm })
           <p v-if="imageUploadError" class="image-upload-error" role="alert">
             {{ imageUploadError }}
           </p>
-          <div v-if="uploadedImageDataUrl" class="image-preview">
-            <img :src="uploadedImageDataUrl" alt="Преглед на избраната снимка" />
+          <div v-if="previewImageUrl" class="image-preview">
+            <img :src="previewImageUrl" alt="Преглед на снимката" />
             <button
+              v-if="uploadedImageDataUrl"
               class="remove-image-button"
               type="button"
-              :disabled="isSubmitting"
+              :disabled="props.isSubmitting"
               @click="removeSelectedImage"
             >
               Премахни снимката
@@ -319,16 +392,29 @@ defineExpose({ resetForm })
 
       <div class="form-actions">
         <button
+          v-if="props.mode === 'edit'"
+          class="cancel-button"
+          type="button"
+          :disabled="props.isSubmitting"
+          @click="emit('cancel')"
+        >
+          Cancel
+        </button>
+        <button
           class="submit-button"
           type="submit"
-          :disabled="isSubmitting || isReadingImage"
+          :disabled="props.isSubmitting || isReadingImage"
         >
           {{
             isReadingImage
               ? 'Зареждане на снимката...'
-              : isSubmitting
-                ? 'Създаване...'
-                : 'Публикувай обявата'
+              : props.isSubmitting
+                ? props.mode === 'edit'
+                  ? 'Запазване...'
+                  : 'Създаване...'
+                : props.mode === 'edit'
+                  ? 'Save Changes'
+                  : 'Публикувай обявата'
           }}
         </button>
       </div>
@@ -475,7 +561,30 @@ defineExpose({ resetForm })
 .form-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 0.75rem;
   margin-top: 1.25rem;
+}
+
+.cancel-button {
+  min-height: 46px;
+  border: 1px solid #cbd7e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #34425a;
+  padding: 0.7rem 1.1rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cancel-button:focus-visible {
+  outline: 3px solid rgba(36, 94, 216, 0.24);
+  outline-offset: 2px;
+}
+
+.cancel-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .submit-button {
@@ -515,11 +624,16 @@ defineExpose({ resetForm })
     grid-template-columns: 1fr;
   }
 
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+
   .form-field-wide {
     grid-column: auto;
   }
 
   .form-actions,
+  .cancel-button,
   .submit-button {
     width: 100%;
   }

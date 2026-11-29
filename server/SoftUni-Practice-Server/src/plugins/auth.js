@@ -30,26 +30,63 @@ function initPlugin(settings) {
         }
 
         function register(body) {
-            if (body.hasOwnProperty(identity) === false ||
-                body.hasOwnProperty('password') === false ||
-                body[identity].length == 0 ||
-                body.password.length == 0) {
-                throw new RequestError('Missing fields');
-            } else if (context.protectedStorage.query('users', { [identity]: body[identity] }).length !== 0) {
-                throw new ConflictError(`A user with the same ${identity} already exists`);
-            } else {
-                const newUser = Object.assign({}, body, {
-                    [identity]: body[identity],
-                    hashedPassword: hash(body.password)
-                });
-                const result = context.protectedStorage.add('users', newUser);
-                delete result.hashedPassword;
-
-                const session = saveSession(result._id);
-                result.accessToken = session.accessToken;
-
-                return result;
+            if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                throw new RequestError('Invalid registration data');
             }
+
+            const allowedFields = ['email', 'password', 'phone', 'showContactInfo'];
+            if (Object.keys(body).some(field => !allowedFields.includes(field))) {
+                throw new RequestError('Unexpected registration field');
+            }
+
+            const email = typeof body.email === 'string' ? body.email.trim() : '';
+            const password = body.password;
+            if (
+                !email ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+                typeof password !== 'string' ||
+                password.length === 0
+            ) {
+                throw new RequestError('Missing fields');
+            }
+
+            if (body.showContactInfo !== true) {
+                throw new RequestError('Public contact consent is required');
+            }
+
+            if (
+                body.phone !== undefined &&
+                body.phone !== null &&
+                typeof body.phone !== 'string'
+            ) {
+                throw new RequestError('Invalid phone number');
+            }
+
+            const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+            if (phone && !isValidPhone(phone)) {
+                throw new RequestError('Invalid phone number');
+            }
+
+            if (context.protectedStorage.query('users', { [identity]: email }).length !== 0) {
+                throw new ConflictError(`A user with the same ${identity} already exists`);
+            }
+
+            const newUser = {
+                [identity]: email,
+                showContactInfo: true,
+                hashedPassword: hash(password)
+            };
+            if (phone) {
+                newUser.phone = phone;
+            }
+
+            const result = context.protectedStorage.add('users', newUser);
+            delete result.hashedPassword;
+
+            const session = saveSession(result._id);
+            result.accessToken = session.accessToken;
+
+            return result;
         }
 
         function login(body) {
@@ -106,6 +143,13 @@ function hash(string) {
     const hash = crypto.createHmac('sha256', secret);
     hash.update(string);
     return hash.digest('hex');
+}
+
+function isValidPhone(value) {
+    const digits = value.replace(/\D/g, '');
+    return /^\+?[0-9](?:[0-9(). -]*[0-9])?$/.test(value) &&
+        digits.length >= 7 &&
+        digits.length <= 15;
 }
 
 module.exports = initPlugin;

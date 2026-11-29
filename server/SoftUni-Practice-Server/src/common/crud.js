@@ -139,15 +139,29 @@ function get(context, tokens, query, body) {
             const props = query.load.split(',').filter(p => p != '');
             props.map(prop => {
                 const [propName, relationTokens] = prop.split('=');
+                if (!propName || !relationTokens) {
+                    throw new RequestError('Invalid relation in load query.');
+                }
+
                 const [idSource, collection] = relationTokens.split(':');
+                if (!idSource || !collection) {
+                    throw new RequestError('Invalid relation in load query.');
+                }
+                if (collection == 'users') {
+                    throw new RequestError('Loading protected user records is not allowed.');
+                }
+
                 console.log(`Loading related records from "${collection}" into "${propName}", joined on "_id"="${idSource}"`);
-                const storageSource = collection == 'users' ? context.protectedStorage : context.storage;
+                const storageSource = context.storage;
                 responseData = Array.isArray(responseData) ? responseData.map(transform) : transform(responseData);
 
                 function transform(r) {
                     const seekId = r[idSource];
+                    if (seekId === undefined || seekId === null || seekId === '') {
+                        throw new RequestError('Missing relation ID in load query.');
+                    }
+
                     const related = storageSource.get(collection, seekId);
-                    delete related.hashedPassword;
                     r[propName] = related;
                     return r;
                 }
