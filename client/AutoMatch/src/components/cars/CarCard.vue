@@ -9,12 +9,13 @@ defineProps({
 
 <template>
   <article class="car-card">
-    <img
-      v-if="car.imageUrl"
-      class="car-image"
-      :src="car.imageUrl"
-      :alt="`${car.brand} ${car.model}`"
-    />
+    <div v-if="car.imageUrl" class="car-image-frame">
+      <img
+        class="car-image"
+        :src="car.imageUrl"
+        :alt="`${car.brand} ${car.model}`"
+      />
+    </div>
     <div class="car-details">
       <p class="car-brand">{{ car.brand || 'Марка не е посочена' }}</p>
       <h2>{{ car.model || 'Модел не е посочен' }}</h2>
@@ -35,12 +36,18 @@ defineProps({
   box-shadow: 0 12px 34px rgba(49, 78, 125, 0.07);
 }
 
+.car-image-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #edf3fb;
+}
+
 .car-image {
   display: block;
   width: 100%;
-  height: 210px;
+  height: 100%;
   object-fit: cover;
-  background: #edf3fb;
 }
 
 .car-details {
@@ -75,10 +82,6 @@ defineProps({
 }
 
 @media (max-width: 480px) {
-  .car-image {
-    height: 190px;
-  }
-
   .car-details {
     padding: 1rem;
   }

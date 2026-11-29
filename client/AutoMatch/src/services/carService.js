@@ -10,6 +10,23 @@ export async function getAllCars() {
   }
 }
 
+export async function getMyCars(ownerId, accessToken) {
+  try {
+    const response = await api.get('/data/cars', {
+      params: {
+        where: `_ownerId="${ownerId}"`,
+      },
+      headers: {
+        'X-Authorization': accessToken,
+      },
+    })
+    return response.data
+  } catch (error) {
+    console.error('Грешка при зареждане на личните автомобилни обяви:', error)
+    throw error
+  }
+}
+
 export async function createCar(data, accessToken) {
   try {
     const response = await api.post('/data/cars', data, {
