@@ -101,7 +101,7 @@ describe('Authentication plugin', () => {
                 it('adds new user and saves session', () => {
                     decorator(context, request);
 
-                    context.auth.register({ email: 'a@a.a', password: '123456' });
+                    context.auth.register({ email: 'a@a.a', password: '123456', showContactInfo: true });
 
                     expect(context.protectedStorage.query.called).to.be.true;
                     expect(context.protectedStorage.add.called).to.be.true;
@@ -111,7 +111,7 @@ describe('Authentication plugin', () => {
                 it('returns token and omits hashed password upon success', () => {
                     decorator(context, request);
 
-                    const result = context.auth.register({ email: 'a@a.a', password: '123456' });
+                    const result = context.auth.register({ email: 'a@a.a', password: '123456', showContactInfo: true });
 
                     expect(result.accessToken).to.not.be.undefined;
                     expect(result.hashedPassword).to.be.undefined;
@@ -138,7 +138,7 @@ describe('Authentication plugin', () => {
 
                     decorator(context, request);
 
-                    expect(() => context.auth.register({ email: 'a@a.a', password: '123456' })).to.throw('A user with the same email already exists');
+                    expect(() => context.auth.register({ email: 'a@a.a', password: '123456', showContactInfo: true })).to.throw('A user with the same email already exists');
                     expect(context.protectedStorage.query.called).to.be.true;
                 });
             });
@@ -272,7 +272,7 @@ describe('Authentication plugin', () => {
 
             decorator(context, request);
 
-            context.auth.register({ username: 'aaa', password: '123456' });
+            context.auth.register({ username: 'aaa', password: '123456', showContactInfo: true });
 
             expect(context.protectedStorage.query.called).to.be.true;
             expect(context.protectedStorage.add.called).to.be.true;

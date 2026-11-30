@@ -60,7 +60,8 @@ describe('Memory storage', () => {
             it('returns list of available collections', async () => {
                 const collections = await instance.get();
                 expect(collections instanceof Array).to.be.true;
-                expect(collections.length).to.equal(2);
+                expect(collections.length).to.equal(3);
+                expect(collections).to.include('parts');
             });
 
             it('return all entries in a collection', async () => {
@@ -104,7 +105,7 @@ describe('Memory storage', () => {
 
             it('creates new collection', async () => {
                 let entry = await instance.add('dogs', { name: 'Sharo', color: 'mix' });
-                expect((await instance.get()).length).to.equal(3);
+                expect((await instance.get()).length).to.equal(4);
             });
 
             it('adds correct entry to new collection', async () => {

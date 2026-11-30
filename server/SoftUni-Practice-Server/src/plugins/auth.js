@@ -34,16 +34,16 @@ function initPlugin(settings) {
                 throw new RequestError('Invalid registration data');
             }
 
-            const allowedFields = ['email', 'password', 'phone', 'showContactInfo'];
+            const allowedFields = [identity, 'password', 'phone', 'showContactInfo'];
             if (Object.keys(body).some(field => !allowedFields.includes(field))) {
                 throw new RequestError('Unexpected registration field');
             }
 
-            const email = typeof body.email === 'string' ? body.email.trim() : '';
+            const identityValue = typeof body[identity] === 'string' ? body[identity].trim() : '';
             const password = body.password;
             if (
-                !email ||
-                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+                !identityValue ||
+                (identity === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identityValue)) ||
                 typeof password !== 'string' ||
                 password.length === 0
             ) {
@@ -67,12 +67,12 @@ function initPlugin(settings) {
                 throw new RequestError('Invalid phone number');
             }
 
-            if (context.protectedStorage.query('users', { [identity]: email }).length !== 0) {
+            if (context.protectedStorage.query('users', { [identity]: identityValue }).length !== 0) {
                 throw new ConflictError(`A user with the same ${identity} already exists`);
             }
 
             const newUser = {
-                [identity]: email,
+                [identity]: identityValue,
                 showContactInfo: true,
                 hashedPassword: hash(password)
             };
