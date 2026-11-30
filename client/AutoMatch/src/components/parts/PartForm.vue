@@ -296,7 +296,13 @@ function resetForm() {
   populateForm(props.mode === 'edit' ? props.initialData : null)
 }
 
-defineExpose({ resetForm })
+function releaseSubmission() {
+  if (!props.isSubmitting) {
+    submissionPending.value = false
+  }
+}
+
+defineExpose({ resetForm, releaseSubmission })
 </script>
 
 <template>

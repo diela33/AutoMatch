@@ -55,6 +55,7 @@ async function handleCreatePart(partData) {
   if (!authStore.isAuthenticated || !authStore.accessToken) {
     createError.value =
       'Сесията ти вече не е валидна. Влез отново, за да публикуваш обява.'
+    partForm.value?.releaseSubmission()
     return
   }
 
