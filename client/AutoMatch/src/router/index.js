@@ -7,6 +7,7 @@ import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import MyListingsView from '@/views/MyListingsView.vue'
 import PartsView from '@/views/PartsView.vue'
+import PartDetailsView from '@/views/PartDetailsView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -32,6 +33,11 @@ const router = createRouter({
       path: '/parts',
       name: 'parts',
       component: PartsView,
+    },
+    {
+      path: '/parts/:id',
+      name: 'part-details',
+      component: PartDetailsView,
     },
     {
       path: '/about',

@@ -10,6 +10,23 @@ export async function getAllParts() {
   }
 }
 
+export async function getMyParts(ownerId, accessToken) {
+  try {
+    const response = await api.get('/data/parts', {
+      params: {
+        where: `_ownerId="${ownerId}"`,
+      },
+      headers: {
+        'X-Authorization': accessToken,
+      },
+    })
+    return response.data
+  } catch (error) {
+    console.error('Грешка при зареждане на личните обяви за части:', error)
+    throw error
+  }
+}
+
 export async function getPartById(id) {
   try {
     const response = await api.get(`/data/parts/${encodeURIComponent(id)}`)

@@ -2,20 +2,33 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import CarCard from '../components/cars/CarCard.vue'
 import CarForm from '../components/cars/CarForm.vue'
+import PartCard from '../components/parts/PartCard.vue'
+import PartForm from '../components/parts/PartForm.vue'
 import { deleteCar, getMyCars, updateCar } from '../services/carService'
+import { deletePart, getMyParts, updatePart } from '../services/partService'
 import { useAuthStore } from '../stores/authStore'
 
 const authStore = useAuthStore()
 const cars = ref([])
+const parts = ref([])
 const loading = ref(false)
 const error = ref('')
+const partsLoading = ref(false)
+const partsError = ref('')
 const editingCar = ref(null)
+const editingPart = ref(null)
 const updateLoading = ref(false)
 const updateError = ref('')
 const updateSuccess = ref('')
+const partUpdateLoading = ref(false)
+const partUpdateError = ref('')
+const partUpdateSuccess = ref('')
 const deletingCarId = ref(null)
 const deleteError = ref('')
 const deleteSuccess = ref('')
+const deletingPartId = ref(null)
+const partDeleteError = ref('')
+const partDeleteSuccess = ref('')
 const contactSettingsOpen = ref(false)
 const contactPhone = ref('')
 const showContactInfo = ref(false)
@@ -24,8 +37,11 @@ const contactSettingsError = ref('')
 const contactPhoneError = ref('')
 const contactSettingsSuccess = ref('')
 let requestVersion = 0
+let partsRequestVersion = 0
 let updateVersion = 0
 let deleteVersion = 0
+let partUpdateVersion = 0
+let partDeleteVersion = 0
 let contactSettingsVersion = 0
 let isViewActive = true
 
@@ -80,6 +96,57 @@ async function loadMyCars() {
   }
 }
 
+function isCurrentPartsRequest(requestId, ownerId, accessToken) {
+  return (
+    isViewActive &&
+    requestId === partsRequestVersion &&
+    authStore.isAuthenticated &&
+    authStore.user?._id === ownerId &&
+    authStore.accessToken === accessToken
+  )
+}
+
+async function loadMyParts() {
+  const requestId = ++partsRequestVersion
+  const ownerId = authStore.user?._id
+  const accessToken = authStore.accessToken
+
+  parts.value = []
+  partsError.value = ''
+
+  if (!authStore.isAuthenticated || !ownerId || !accessToken) {
+    partsLoading.value = false
+    partsError.value = 'Сесията ти не е валидна. Влез, за да видиш обявите си.'
+    return
+  }
+
+  partsLoading.value = true
+
+  try {
+    const responseParts = await getMyParts(ownerId, accessToken)
+
+    if (!isCurrentPartsRequest(requestId, ownerId, accessToken)) return
+
+    if (!Array.isArray(responseParts)) {
+      throw new Error('Сървърът върна невалиден списък с обяви за части.')
+    }
+
+    parts.value = responseParts.filter(
+      (part) => part && part._ownerId === authStore.user._id,
+    )
+  } catch (requestError) {
+    if (!isCurrentPartsRequest(requestId, ownerId, accessToken)) return
+
+    parts.value = []
+    partsError.value =
+      requestError.message || 'Не успяхме да заредим твоите обяви за части.'
+  } finally {
+    if (isViewActive && requestId === partsRequestVersion) {
+      partsLoading.value = false
+    }
+  }
+}
+
 function startEditing(car) {
   if (!authStore.isAuthenticated || car._ownerId !== authStore.user?._id) {
     return
@@ -95,6 +162,29 @@ function cancelEditing() {
 
   editingCar.value = null
   updateError.value = ''
+}
+
+function startEditingPart(part) {
+  if (
+    !authStore.isAuthenticated ||
+    part._ownerId !== authStore.user?._id ||
+    partUpdateLoading.value ||
+    deletingPartId.value !== null
+  ) {
+    return
+  }
+
+  editingPart.value = part
+  partUpdateError.value = ''
+  partUpdateSuccess.value = ''
+  partDeleteError.value = ''
+}
+
+function cancelEditingPart() {
+  if (partUpdateLoading.value) return
+
+  editingPart.value = null
+  partUpdateError.value = ''
 }
 
 function openContactSettings() {
@@ -336,6 +426,192 @@ async function handleDeleteCar(car) {
   }
 }
 
+function isCurrentPartUpdate(
+  updateId,
+  listRequestId,
+  partId,
+  ownerId,
+  accessToken,
+) {
+  return (
+    isViewActive &&
+    updateId === partUpdateVersion &&
+    listRequestId === partsRequestVersion &&
+    authStore.isAuthenticated &&
+    authStore.user?._id === ownerId &&
+    authStore.accessToken === accessToken &&
+    editingPart.value?._id === partId
+  )
+}
+
+async function handleUpdatePart(partData) {
+  if (
+    partUpdateLoading.value ||
+    !editingPart.value ||
+    deletingPartId.value === editingPart.value._id
+  ) {
+    return
+  }
+
+  const part = editingPart.value
+  const ownerId = authStore.user?._id
+  const accessToken = authStore.accessToken
+
+  if (
+    !authStore.isAuthenticated ||
+    !ownerId ||
+    !accessToken ||
+    part._ownerId !== ownerId
+  ) {
+    partUpdateError.value = 'Сесията ти вече не е валидна. Влез отново.'
+    return
+  }
+
+  const updateId = ++partUpdateVersion
+  const listRequestId = partsRequestVersion
+  partUpdateLoading.value = true
+  partUpdateError.value = ''
+  partUpdateSuccess.value = ''
+
+  try {
+    const updatedPart = await updatePart(part._id, partData, accessToken)
+
+    if (
+      !isCurrentPartUpdate(
+        updateId,
+        listRequestId,
+        part._id,
+        ownerId,
+        accessToken,
+      )
+    ) {
+      return
+    }
+
+    if (
+      !updatedPart ||
+      updatedPart._id !== part._id ||
+      updatedPart._ownerId !== ownerId
+    ) {
+      throw new Error('Сървърът върна невалидна обновена обява за част.')
+    }
+
+    parts.value = parts.value.map((listing) =>
+      listing._id === updatedPart._id ? updatedPart : listing,
+    )
+    editingPart.value = null
+    partUpdateSuccess.value = 'Обявата за част е обновена успешно.'
+  } catch (requestError) {
+    if (
+      !isCurrentPartUpdate(
+        updateId,
+        listRequestId,
+        part._id,
+        ownerId,
+        accessToken,
+      )
+    ) {
+      return
+    }
+
+    partUpdateError.value =
+      requestError.message || 'Не успяхме да обновим обявата за част.'
+  } finally {
+    if (updateId === partUpdateVersion) {
+      partUpdateLoading.value = false
+    }
+  }
+}
+
+function isCurrentPartDelete(
+  deleteId,
+  listRequestId,
+  partId,
+  ownerId,
+  accessToken,
+) {
+  return (
+    isViewActive &&
+    deleteId === partDeleteVersion &&
+    listRequestId === partsRequestVersion &&
+    deletingPartId.value === partId &&
+    authStore.isAuthenticated &&
+    authStore.user?._id === ownerId &&
+    authStore.accessToken === accessToken
+  )
+}
+
+async function handleDeletePart(part) {
+  if (deletingPartId.value !== null || partUpdateLoading.value) return
+
+  const ownerId = authStore.user?._id
+  const accessToken = authStore.accessToken
+
+  if (
+    !authStore.isAuthenticated ||
+    !ownerId ||
+    !accessToken ||
+    part._ownerId !== ownerId
+  ) {
+    partDeleteError.value = 'Сесията ти вече не е валидна. Влез отново.'
+    return
+  }
+
+  if (editingPart.value?._id === part._id) {
+    partDeleteError.value = 'Откажи редактирането преди да изтриеш обявата.'
+    return
+  }
+
+  if (!window.confirm(`Сигурен ли си, че искаш да изтриеш „${part.title}“?`)) {
+    return
+  }
+
+  const deleteId = ++partDeleteVersion
+  const listRequestId = partsRequestVersion
+  deletingPartId.value = part._id
+  partDeleteError.value = ''
+  partDeleteSuccess.value = ''
+  partUpdateSuccess.value = ''
+
+  try {
+    await deletePart(part._id, accessToken)
+
+    if (
+      !isCurrentPartDelete(
+        deleteId,
+        listRequestId,
+        part._id,
+        ownerId,
+        accessToken,
+      )
+    ) {
+      return
+    }
+
+    parts.value = parts.value.filter((listing) => listing._id !== part._id)
+    partDeleteSuccess.value = 'Обявата за част е изтрита успешно.'
+  } catch (requestError) {
+    if (
+      !isCurrentPartDelete(
+        deleteId,
+        listRequestId,
+        part._id,
+        ownerId,
+        accessToken,
+      )
+    ) {
+      return
+    }
+
+    partDeleteError.value =
+      requestError.message || 'Не успяхме да изтрием обявата за част.'
+  } finally {
+    if (deleteId === partDeleteVersion) {
+      deletingPartId.value = null
+    }
+  }
+}
+
 watch(
   [
     () => authStore.isAuthenticated,
@@ -358,7 +634,17 @@ watch(
     deletingCarId.value = null
     deleteError.value = ''
     deleteSuccess.value = ''
+    partUpdateVersion += 1
+    editingPart.value = null
+    partUpdateLoading.value = false
+    partUpdateError.value = ''
+    partUpdateSuccess.value = ''
+    partDeleteVersion += 1
+    deletingPartId.value = null
+    partDeleteError.value = ''
+    partDeleteSuccess.value = ''
     void loadMyCars()
+    void loadMyParts()
   },
   { immediate: true },
 )
@@ -366,10 +652,14 @@ watch(
 onBeforeUnmount(() => {
   isViewActive = false
   requestVersion += 1
+  partsRequestVersion += 1
   updateVersion += 1
   deleteVersion += 1
+  partUpdateVersion += 1
+  partDeleteVersion += 1
   contactSettingsVersion += 1
   cars.value = []
+  parts.value = []
 })
 </script>
 
@@ -550,6 +840,121 @@ onBeforeUnmount(() => {
             role="alert"
           >
             {{ updateError }}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="listings-section parts-listings" aria-labelledby="my-parts-title">
+      <div class="listings-heading">
+        <div>
+          <h2 id="my-parts-title">Моите авточасти</h2>
+          <p>Управлявай публикуваните от теб обяви за части.</p>
+        </div>
+        <p
+          v-if="!partsLoading && !partsError"
+          class="listing-count"
+          aria-live="polite"
+        >
+          {{ parts.length }} {{ parts.length === 1 ? 'обява' : 'обяви' }}
+        </p>
+      </div>
+
+      <p
+        v-if="partUpdateSuccess"
+        class="update-feedback update-success"
+        role="status"
+      >
+        {{ partUpdateSuccess }}
+      </p>
+      <p
+        v-if="partDeleteError"
+        class="update-feedback update-error"
+        role="alert"
+      >
+        {{ partDeleteError }}
+      </p>
+      <p
+        v-if="partDeleteSuccess"
+        class="update-feedback update-success"
+        role="status"
+      >
+        {{ partDeleteSuccess }}
+      </p>
+
+      <div v-if="partsLoading" class="listings-state" role="status">
+        <h3>Зареждаме твоите обяви за части...</h3>
+      </div>
+
+      <div
+        v-else-if="partsError"
+        class="listings-state listings-error"
+        role="alert"
+      >
+        <p>{{ partsError }}</p>
+        <button class="retry-button" type="button" @click="loadMyParts">
+          Опитай отново
+        </button>
+      </div>
+
+      <div v-else-if="parts.length === 0" class="listings-state">
+        <h3>Все още нямаш обяви за авточасти</h3>
+        <p>Публикуваните от теб обяви ще се показват тук.</p>
+      </div>
+
+      <p
+        v-if="partUpdateError && !editingPart"
+        class="update-feedback update-error"
+        role="alert"
+      >
+        {{ partUpdateError }}
+      </p>
+
+      <div
+        v-if="!partsLoading && !partsError && parts.length > 0"
+        class="parts-grid"
+        aria-label="Моите обяви за авточасти"
+      >
+        <div v-for="part in parts" :key="part._id" class="listing-item">
+          <PartCard :part="part" />
+          <div class="listing-actions">
+            <button
+              class="edit-button"
+              type="button"
+              :disabled="partUpdateLoading || deletingPartId !== null"
+              @click="startEditingPart(part)"
+            >
+              Редактирай
+            </button>
+            <button
+              class="delete-button"
+              type="button"
+              :disabled="
+                partUpdateLoading ||
+                deletingPartId !== null ||
+                editingPart?._id === part._id
+              "
+              @click="handleDeletePart(part)"
+            >
+              {{
+                deletingPartId === part._id ? 'Изтриване...' : 'Изтрий'
+              }}
+            </button>
+          </div>
+          <PartForm
+            v-if="editingPart?._id === part._id"
+            :initial-data="editingPart"
+            mode="edit"
+            :is-submitting="partUpdateLoading"
+            @submit="handleUpdatePart"
+            @cancel="cancelEditingPart"
+          />
+          <p
+            v-if="partUpdateError && editingPart?._id === part._id"
+            class="update-feedback update-error"
+            role="alert"
+          >
+            {{ partUpdateError }}
           </p>
         </div>
       </div>
@@ -755,11 +1160,16 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-.cars-grid {
+.cars-grid,
+.parts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 1rem;
   margin-top: 1.5rem;
+}
+
+.parts-listings {
+  margin-top: 3rem;
 }
 
 .listing-item {
