@@ -11,8 +11,11 @@ const {
 } = require('../src/common/errors');
 
 const ownerId = 'cars-test-owner';
+const otherOwnerId = 'cars-test-other-owner';
 const accessToken = 'cars-validation-test-token';
+const otherAccessToken = 'cars-validation-other-test-token';
 const carId = 'cars-validation-test-car';
+const partId = 'parts-validation-test-part';
 const maxImageSize = 2 * 1024 * 1024;
 const validImageDataUrls = {
     'image/png': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
@@ -43,6 +46,19 @@ function validCar(overrides = {}) {
         mileage: 45000,
         description: ' Reliable car ',
         imageUrl: 'https://example.test/car.png'
+    }, overrides);
+}
+
+function validPart(overrides = {}) {
+    return Object.assign({
+        title: ' Front bumper ',
+        brand: ' Toyota ',
+        category: ' Body parts ',
+        compatibleVehicle: ' Corolla 2020-2024 ',
+        price: 250,
+        condition: 'used',
+        description: ' Genuine part ',
+        imageUrl: 'https://example.test/part.png'
     }, overrides);
 }
 
@@ -91,25 +107,68 @@ function animatedWebpFrame(chunks) {
     return webpChunk('ANMF', Buffer.concat([Buffer.alloc(16), ...chunks]));
 }
 
-function seedCars() {
+function seedCars(id = carId, recordOwnerId = ownerId) {
     return {
-        [carId]: Object.assign(validCar(), { _ownerId: ownerId })
+        [id]: Object.assign(validCar(), { _ownerId: recordOwnerId })
     };
 }
 
-function createContext(method, { cars = {}, user, token } = {}) {
+function seedParts(id = partId, recordOwnerId = ownerId) {
+    return {
+        [id]: Object.assign(validPart(), { _ownerId: recordOwnerId })
+    };
+}
+
+function seedListing(collection, id, recordOwnerId = ownerId) {
+    return {
+        cars: collection === 'cars' ? seedCars(id, recordOwnerId) : {},
+        parts: collection === 'parts' ? seedParts(id, recordOwnerId) : {}
+    };
+}
+
+function validListing(collection, overrides = {}) {
+    return collection === 'cars' ? validCar(overrides) : validPart(overrides);
+}
+
+function operationData(collection, method) {
+    if (method === 'PATCH') {
+        return collection === 'cars' ? { price: 13000 } : { price: 300 };
+    }
+
+    const price = collection === 'cars' ? 13000 : 300;
+    return validListing(collection, { price });
+}
+
+function expectSyncError(action, ErrorType) {
+    let error;
+    try {
+        action();
+    } catch (caught) {
+        error = caught;
+    }
+
+    expect(error).to.be.instanceOf(ErrorType);
+    return error;
+}
+
+function createContext(method, { cars = {}, parts = {}, user, token } = {}) {
     const context = { params: {} };
     const request = { method, headers: {} };
     const protectedData = {
         users: {
-            [ownerId]: { email: 'cars-owner@example.test' }
+            [ownerId]: { email: 'cars-owner@example.test' },
+            [otherOwnerId]: { email: 'cars-other-owner@example.test' }
         },
         sessions: {
-            'cars-test-session': { userId: ownerId, accessToken }
+            'cars-test-session': { userId: ownerId, accessToken },
+            'cars-other-test-session': {
+                userId: otherOwnerId,
+                accessToken: otherAccessToken
+            }
         }
     };
 
-    storagePlugin({ seedData: { cars }, protectedData })(context, request);
+    storagePlugin({ seedData: { cars, parts }, protectedData })(context, request);
     if (token !== undefined) {
         request.headers['x-authorization'] = token;
         authPlugin({ identity: 'email' })(context, request);
@@ -121,8 +180,8 @@ function createContext(method, { cars = {}, user, token } = {}) {
     return context;
 }
 
-function send(context, method, data, id) {
-    const tokens = ['cars'];
+function send(context, method, data, id, collection = 'cars') {
+    const tokens = [collection];
     if (id !== undefined) {
         tokens.push(id);
     }
@@ -135,7 +194,7 @@ function send(context, method, data, id) {
     });
 }
 
-async function expectError(action, ErrorType) {
+async function expectError(action, ErrorType, status) {
     let error;
     try {
         await action();
@@ -143,6 +202,9 @@ async function expectError(action, ErrorType) {
         error = caught;
     }
     expect(error).to.be.instanceOf(ErrorType);
+    if (status !== undefined) {
+        expect(error.status).to.equal(status);
+    }
     return error;
 }
 
@@ -530,10 +592,11 @@ describe('Cars data validation', () => {
         });
 
         it('rejects a client-supplied _ownerId', async () => {
-            const context = createContext('POST', { token: accessToken });
+            const context = createContext('POST', { token: otherAccessToken });
             await expectError(
-                () => send(context, 'POST', validCar({ _ownerId: 'another-user' })),
-                RequestError
+                () => send(context, 'POST', validCar({ _ownerId: ownerId })),
+                RequestError,
+                400
             );
 
             expect(context.storage.get('cars')).to.have.length(0);
@@ -543,13 +606,19 @@ describe('Cars data validation', () => {
             const context = createContext('POST');
             await expectError(
                 () => send(context, 'POST', validCar()),
-                AuthorizationError
+                AuthorizationError,
+                401
             );
+            expect(context.storage.get('cars')).to.have.length(0);
         });
 
-        it('rejects an invalid session token', () => {
-            expect(() => createContext('POST', { token: 'invalid-token' }))
-                .to.throw(CredentialError);
+        it('rejects an invalid session token before protected data operations', () => {
+            const error = expectSyncError(
+                () => createContext('POST', { token: 'invalid-token' }),
+                CredentialError
+            );
+
+            expect(error.status).to.equal(403);
         });
     });
 
@@ -603,7 +672,7 @@ describe('Cars data validation', () => {
         it('validates the full replacement and preserves the existing owner', async () => {
             const context = createContext('PUT', {
                 cars: seedCars(),
-                user: { _id: ownerId, email: 'cars-owner@example.test' }
+                token: accessToken
             });
             const result = await send(context, 'PUT', validCar({ price: 15000 }), carId);
 
@@ -644,7 +713,7 @@ describe('Cars data validation', () => {
         it('validates supplied fields while allowing a valid partial update', async () => {
             const context = createContext('PATCH', {
                 cars: seedCars(),
-                user: { _id: ownerId, email: 'cars-owner@example.test' }
+                token: accessToken
             });
             const result = await send(context, 'PATCH', { price: 14000 }, carId);
 
@@ -662,6 +731,171 @@ describe('Cars data validation', () => {
                 () => send(context, 'PATCH', { mileage: 1.5 }, carId),
                 RequestError
             );
+        });
+    });
+
+    describe('Parts ownership security', () => {
+        it('assigns the authenticated creator as the Parts owner', async () => {
+            const context = createContext('POST', { token: accessToken });
+            const result = await send(
+                context,
+                'POST',
+                validPart(),
+                undefined,
+                'parts'
+            );
+
+            expect(result._ownerId).to.equal(ownerId);
+            expect(context.storage.get('parts')).to.have.length(1);
+        });
+
+        it('rejects a client-supplied Parts _ownerId', async () => {
+            const context = createContext('POST', { token: otherAccessToken });
+            await expectError(
+                () => send(
+                    context,
+                    'POST',
+                    validPart({ _ownerId: ownerId }),
+                    undefined,
+                    'parts'
+                ),
+                RequestError,
+                400
+            );
+
+            expect(context.storage.get('parts')).to.have.length(0);
+        });
+
+        ['PUT', 'PATCH'].forEach(method => {
+            it(`allows the owner to use ${method} on their Parts listing`, async () => {
+                const id = `parts-owner-${method.toLowerCase()}-test`;
+                const context = createContext(method, {
+                    ...seedListing('parts', id),
+                    token: accessToken
+                });
+                const result = await send(
+                    context,
+                    method,
+                    operationData('parts', method),
+                    id,
+                    'parts'
+                );
+
+                expect(result.price).to.equal(300);
+                expect(result._ownerId).to.equal(ownerId);
+            });
+        });
+
+        it('denies a guest from creating a Parts listing', async () => {
+            const context = createContext('POST');
+            await expectError(
+                () => send(context, 'POST', validPart(), undefined, 'parts'),
+                AuthorizationError,
+                401
+            );
+
+            expect(context.storage.get('parts')).to.have.length(0);
+        });
+    });
+
+    describe('Cross-owner listing access', () => {
+        ['cars', 'parts'].forEach(collection => {
+            ['PUT', 'PATCH'].forEach(method => {
+                it(`denies another user using ${method} on a ${collection} listing`, async () => {
+                    const id = `other-user-${collection}-${method.toLowerCase()}-test`;
+                    const context = createContext(method, {
+                        ...seedListing(collection, id),
+                        token: otherAccessToken
+                    });
+                    const originalListing = {
+                        ...context.storage.get(collection, id)
+                    };
+
+                    await expectError(
+                        () => send(
+                            context,
+                            method,
+                            operationData(collection, method),
+                            id,
+                            collection
+                        ),
+                        CredentialError,
+                        403
+                    );
+
+                    expect(context.storage.get(collection, id))
+                        .to.deep.equal(originalListing);
+                });
+            });
+
+            it(`allows the owner to delete their ${collection} listing`, async () => {
+                const id = `owner-delete-${collection}-test`;
+                const context = createContext('DELETE', {
+                    ...seedListing(collection, id),
+                    token: accessToken
+                });
+                const result = await send(
+                    context,
+                    'DELETE',
+                    undefined,
+                    id,
+                    collection
+                );
+
+                expect(result).to.have.property('_deletedOn').that.is.a('number');
+                expect(context.storage.get(collection)).to.have.length(0);
+            });
+
+            it(`denies another user from deleting a ${collection} listing`, async () => {
+                const id = `other-user-delete-${collection}-test`;
+                const context = createContext('DELETE', {
+                    ...seedListing(collection, id),
+                    token: otherAccessToken
+                });
+                const originalListing = {
+                    ...context.storage.get(collection, id)
+                };
+
+                await expectError(
+                    () => send(context, 'DELETE', undefined, id, collection),
+                    CredentialError,
+                    403
+                );
+
+                expect(context.storage.get(collection, id))
+                    .to.deep.equal(originalListing);
+            });
+        });
+    });
+
+    describe('Unauthenticated listing writes', () => {
+        ['cars', 'parts'].forEach(collection => {
+            ['PUT', 'PATCH', 'DELETE'].forEach(method => {
+                it(`denies a guest using ${method} on an existing ${collection} listing`, async () => {
+                    const id = `guest-${collection}-${method.toLowerCase()}-test`;
+                    const context = createContext(method, seedListing(collection, id));
+                    const originalListing = {
+                        ...context.storage.get(collection, id)
+                    };
+
+                    await expectError(
+                        () => send(
+                            context,
+                            method,
+                            method === 'DELETE'
+                                ? undefined
+                                : operationData(collection, method),
+                            id,
+                            collection
+                        ),
+                        AuthorizationError,
+                        401
+                    );
+
+                    expect(context.storage.get(collection, id))
+                        .to.deep.equal(originalListing);
+                });
+            });
         });
     });
 });

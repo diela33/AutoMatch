@@ -20,6 +20,7 @@ const props = defineProps({
 const emit = defineEmits(['submit', 'cancel'])
 const yearMax = new Date().getFullYear() + 1
 const maxImageSize = 2 * 1024 * 1024
+const supportedImageTypes = ['image/png', 'image/jpeg', 'image/webp']
 
 function emptyForm() {
   return {
@@ -145,7 +146,7 @@ function handleImageFileChange(event) {
   const file = event.target.files?.[0]
   if (!file) return
 
-  if (!file.type.toLowerCase().startsWith('image/')) {
+  if (!supportedImageTypes.includes(file.type.toLowerCase())) {
     imageUploadError.value = 'Избери файл с валиден формат на изображение.'
     resetImageFileInput()
     return
@@ -365,7 +366,7 @@ defineExpose({ resetForm })
             ref="imageFileInput"
             name="imageFile"
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp"
             :disabled="props.isSubmitting || isReadingImage"
             @change="handleImageFileChange"
           />
