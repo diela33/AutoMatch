@@ -10,6 +10,7 @@ The frontend is in `client/AutoMatch`. It uses the SoftUni Practice Server in
 ## Features
 
 - Browse Cars and Parts catalogs and open individual listing details.
+- Filter Cars by SUV, Sedan, Hatchback, or Coupe, and return to all cars.
 - Register, sign in, and sign out.
 - Create, edit, and delete your own car and parts listings from **My Listings**.
 - Contact a seller from listing details when the seller has enabled public

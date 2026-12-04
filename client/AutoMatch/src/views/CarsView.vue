@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import CarCard from '../components/cars/CarCard.vue'
 import CarForm from '../components/cars/CarForm.vue'
 import { createCar, getAllCars } from '../services/carService'
@@ -13,6 +13,12 @@ const categories = [
 ]
 
 const cars = ref([])
+const selectedCategory = ref('')
+const filteredCars = computed(() =>
+  selectedCategory.value
+    ? cars.value.filter((car) => car.category === selectedCategory.value)
+    : cars.value,
+)
 const loading = ref(true)
 const error = ref('')
 const createLoading = ref(false)
@@ -66,10 +72,14 @@ onMounted(loadCars)
 
     <section class="catalog-section" aria-label="Категории автомобили">
       <div class="categories-grid">
-        <article
+        <button
           v-for="category in categories"
           :key="category.name"
           class="category-card"
+          :class="{ 'category-card-selected': selectedCategory === category.name }"
+          type="button"
+          :aria-pressed="selectedCategory === category.name"
+          @click="selectedCategory = category.name"
         >
           <span class="category-label" aria-hidden="true">
             {{ category.icon }}
@@ -79,7 +89,18 @@ onMounted(loadCars)
             <p>{{ category.detail }}</p>
           </div>
           <span class="category-arrow" aria-hidden="true">→</span>
-        </article>
+        </button>
+      </div>
+      <div class="catalog-filter-actions">
+        <button
+          class="show-all-button"
+          :class="{ 'show-all-button-selected': !selectedCategory }"
+          type="button"
+          :aria-pressed="!selectedCategory"
+          @click="selectedCategory = ''"
+        >
+          Всички автомобили
+        </button>
       </div>
 
       <div v-if="authStore.isAuthenticated">
@@ -109,8 +130,13 @@ onMounted(loadCars)
         <p>Провери отново по-късно за нови предложения.</p>
       </div>
 
+      <div v-else-if="filteredCars.length === 0" class="catalog-placeholder">
+        <h2>Няма автомобили в категория „{{ selectedCategory }}“</h2>
+        <p>Избери друга категория или покажи всички автомобили.</p>
+      </div>
+
       <div v-else class="cars-grid" aria-label="Обяви за автомобили">
-        <CarCard v-for="car in cars" :key="car._id" :car="car" />
+        <CarCard v-for="car in filteredCars" :key="car._id" :car="car" />
       </div>
     </section>
   </main>
@@ -174,10 +200,13 @@ h1 {
 
 .category-card {
   position: relative;
+  width: 100%;
   min-height: 190px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  text-align: left;
+  font: inherit;
   overflow: hidden;
   border: 1px solid #dde7f4;
   border-radius: 20px;
@@ -188,6 +217,7 @@ h1 {
     transform 180ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
+  cursor: pointer;
 }
 
 .category-card::before {
@@ -206,6 +236,17 @@ h1 {
   transform: translateY(-6px);
   border-color: #9bb9ea;
   box-shadow: 0 18px 38px rgba(49, 78, 125, 0.12);
+}
+
+.category-card-selected {
+  border-color: #3978e6;
+  box-shadow: 0 0 0 2px rgba(57, 120, 230, 0.16);
+}
+
+.category-card:focus-visible,
+.show-all-button:focus-visible {
+  outline: 3px solid rgba(36, 94, 216, 0.5);
+  outline-offset: 3px;
 }
 
 .category-card:hover::before {
@@ -247,6 +288,34 @@ h1 {
 
 .category-card:hover .category-arrow {
   transform: translateX(5px);
+}
+
+.catalog-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.show-all-button {
+  border: 1px solid #b8c8df;
+  border-radius: 999px;
+  background: #fff;
+  color: #245ed8;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.show-all-button:hover,
+.show-all-button-selected {
+  border-color: #245ed8;
+  background: #245ed8;
+  color: #fff;
 }
 
 .catalog-placeholder {
