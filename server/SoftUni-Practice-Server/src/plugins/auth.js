@@ -50,8 +50,11 @@ function initPlugin(settings) {
                 throw new RequestError('Missing fields');
             }
 
-            if (body.showContactInfo !== true) {
-                throw new RequestError('Public contact consent is required');
+            if (
+                body.showContactInfo !== undefined &&
+                typeof body.showContactInfo !== 'boolean'
+            ) {
+                throw new RequestError('showContactInfo must be a boolean');
             }
 
             if (
@@ -73,7 +76,7 @@ function initPlugin(settings) {
 
             const newUser = {
                 [identity]: identityValue,
-                showContactInfo: true,
+                showContactInfo: body.showContactInfo === true,
                 hashedPassword: hash(password)
             };
             if (phone) {

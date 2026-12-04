@@ -108,11 +108,10 @@ async function submitRegistration() {
             v-model="showContactInfo"
             type="checkbox"
             name="showContactInfo"
-            required
           />
           <span>
             Съгласявам се имейлът ми и телефонът (ако е въведен) да бъдат
-            публично показвани в обявите ми. Имейлът не е потвърден.
+            публично показвани в обявите ми (по избор). Имейлът не е потвърден.
           </span>
         </label>
 

@@ -75,9 +75,11 @@ describe('Authentication plugin', () => {
         });
 
         describe('Register', () => {
+            let registeredUser;
 
             describe('Happy path', () => {
                 beforeEach(() => {
+                    registeredUser = undefined;
                     context.protectedStorage.query = fnSpy((_, query) => {
                         expect(query.email).to.equal('a@a.a');
                         return [];
@@ -86,7 +88,8 @@ describe('Authentication plugin', () => {
                         switch (collection) {
                             case 'users':
                                 expect(data.email).to.equal('a@a.a');
-                                return Object.assign(data, { _id: '0001' });
+                                registeredUser = Object.assign(data, { _id: '0001' });
+                                return registeredUser;
                             case 'sessions':
                                 expect(data.userId).to.equal('0001');
                                 return Object.assign(data, { _id: '0002' });
@@ -106,6 +109,32 @@ describe('Authentication plugin', () => {
                     expect(context.protectedStorage.query.called).to.be.true;
                     expect(context.protectedStorage.add.called).to.be.true;
                     expect(context.protectedStorage.set.called).to.be.true;
+                    expect(registeredUser.showContactInfo).to.equal(true);
+                });
+
+                it('registers when public contact sharing is disabled', () => {
+                    decorator(context, request);
+
+                    const result = context.auth.register({
+                        email: 'a@a.a',
+                        password: '123456',
+                        showContactInfo: false
+                    });
+
+                    expect(result.accessToken).to.not.be.undefined;
+                    expect(registeredUser.showContactInfo).to.equal(false);
+                });
+
+                it('defaults missing public contact consent to false', () => {
+                    decorator(context, request);
+
+                    const result = context.auth.register({
+                        email: 'a@a.a',
+                        password: '123456'
+                    });
+
+                    expect(result.accessToken).to.not.be.undefined;
+                    expect(registeredUser.showContactInfo).to.equal(false);
                 });
 
                 it('returns token and omits hashed password upon success', () => {
@@ -131,6 +160,37 @@ describe('Authentication plugin', () => {
                 it('throws on missing password', () => {
                     decorator(context, request);
                     expect(() => context.auth.register({ email: 'a@a.a' })).to.throw('Missing fields');
+                });
+
+                it('throws on invalid email and empty password', () => {
+                    decorator(context, request);
+                    expect(() => context.auth.register({
+                        email: 'not-an-email',
+                        password: '123456'
+                    })).to.throw('Missing fields');
+                    expect(() => context.auth.register({
+                        email: 'a@a.a',
+                        password: ''
+                    })).to.throw('Missing fields');
+                });
+
+                it('throws when public contact consent is not a boolean', () => {
+                    decorator(context, request);
+                    expect(() => context.auth.register({
+                        email: 'a@a.a',
+                        password: '123456',
+                        showContactInfo: 'true'
+                    })).to.throw('showContactInfo must be a boolean');
+                });
+
+                it('continues to reject an invalid phone number', () => {
+                    decorator(context, request);
+                    expect(() => context.auth.register({
+                        email: 'a@a.a',
+                        password: '123456',
+                        phone: '123',
+                        showContactInfo: false
+                    })).to.throw('Invalid phone number');
                 });
 
                 it('throws on existing identity', () => {
